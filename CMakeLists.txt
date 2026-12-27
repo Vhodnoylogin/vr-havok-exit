@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.24)
+project(VRHavokExit VERSION 0.1.0 LANGUAGES CXX)
+include(CTest)
+if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Use an x64 MSVC toolchain")
+endif()
+set(SKSE_SRC "" CACHE PATH "SKSE VR 2.0.12 source directory containing common and sksevr")
+if(NOT EXISTS "${SKSE_SRC}/sksevr/skse64/PluginAPI.h" OR NOT EXISTS "${SKSE_SRC}/common/ITypes.h")
+  message(FATAL_ERROR "Set SKSE_SRC to the SDK src directory")
+endif()
+set(src "${PROJECT_SOURCE_DIR}/development/src/main")
+set(tools "${PROJECT_SOURCE_DIR}/development/tools")
+set(tests "${PROJECT_SOURCE_DIR}/development/src/test")
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE _WIN32_WINNT=0x0A00)
+add_compile_options(/W4 /WX /utf-8 /permissive- /EHsc /external:W0)
+add_link_options(/INCREMENTAL:NO /Brepro)
+include_directories("${src}")
+include_directories(SYSTEM "${SKSE_SRC}" "${SKSE_SRC}/sksevr")
+
+add_library(VRHavokExitFinalizer SHARED "${src}/finalizer.cpp")
+set(generated "${CMAKE_CURRENT_BINARY_DIR}/identity/$<CONFIG>")
+add_custom_command(OUTPUT "${generated}/finalizer_id.h"
+  COMMAND ${CMAKE_COMMAND} -E make_directory "${generated}"
+  COMMAND ${CMAKE_COMMAND} "-DINPUT=$<TARGET_FILE:VRHavokExitFinalizer>"
+          "-DOUTPUT=${generated}/finalizer_id.h" -P "${tools}/finalizer_id.cmake"
+  DEPENDS VRHavokExitFinalizer "${tools}/finalizer_id.cmake"
+  VERBATIM)
+add_library(VRHavokExit SHARED "${src}/plugin.cpp" "${src}/binding.cpp" "${generated}/finalizer_id.h")
+target_include_directories(VRHavokExit PRIVATE "${generated}")
+target_link_libraries(VRHavokExit PRIVATE bcrypt psapi)
+install(TARGETS VRHavokExit RUNTIME DESTINATION SKSE/Plugins)
+install(TARGETS VRHavokExitFinalizer RUNTIME DESTINATION SKSE/Plugins/VRHavokExit)
+
+if(BUILD_TESTING)
+  add_executable(ExitTests "${tests}/exit_tests.cpp" "${src}/binding.cpp" "${generated}/finalizer_id.h")
+  target_include_directories(ExitTests PRIVATE "${generated}")
+  add_dependencies(ExitTests VRHavokExit)
+  target_link_libraries(ExitTests PRIVATE bcrypt psapi)
+  add_test(NAME exit_policy COMMAND ExitTests "$<TARGET_FILE:VRHavokExitFinalizer>" "$<TARGET_FILE:VRHavokExit>")
+endif()
