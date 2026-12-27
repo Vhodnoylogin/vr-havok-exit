@@ -1,0 +1,14 @@
+/build/
+/out/
+/.vs/
+__pycache__/
+*.obj
+*.exp
+*.dll
+*.lib
+*.exe
+*.ilk
+*.pdb
+*.dmp
+*.log
+*.zip
