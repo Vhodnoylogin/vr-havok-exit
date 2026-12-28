@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$Autotest,
     [Parameter(Mandatory)][string]$CaseDirectory,
-    [Parameter(Mandatory)][string]$Profile
+    [Parameter(Mandatory)][string]$Profile,
+    [switch]$AllowIdleSteamRestart
 )
 $ErrorActionPreference = 'Stop'
 $case = (Resolve-Path -LiteralPath $CaseDirectory).ProviderPath
@@ -15,7 +16,11 @@ $config = Join-Path $case 'config.json'
 $scenario = Join-Path $case 'scenario.json'
 $settings = Get-Content -LiteralPath $config -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($settings.game_edition -ne 'vr' -or $settings.mo2 -ine 'D:\Skyrim Modding\Mo2\mo2 vr test' -or
-    $settings.runtime -notlike 'D:\*' -or $settings.allow_steam_client_restart) { throw 'Unexpected VR test setup' }
+    $settings.runtime -notlike 'D:\*') { throw 'Unexpected VR test setup' }
+if ($settings.allow_steam_client_restart -and
+    (!$AllowIdleSteamRestart -or [IO.Path]::GetFileName($settings.steam_exe) -ine 'steam.exe')) {
+    throw 'An idle Steam restart requires explicit permission and the configured Steam client.'
+}
 foreach ($name in 'start.utc','probe.json','managed.json','managed.err') {
     if (Test-Path -LiteralPath (Join-Path $case $name)) { throw 'Use a fresh case directory' }
 }
