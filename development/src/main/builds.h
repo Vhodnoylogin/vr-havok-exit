@@ -30,6 +30,9 @@ inline constexpr Build planck{
 inline constexpr U32 worldRva = higgs.dataRva + 73968 + 272;
 inline constexpr U32 pairsRva = higgs.dataRva + 84912;
 inline constexpr U32 verticesRva = planck.dataRva + 4232;
+inline constexpr U32 activeMapRva = planck.dataRva + 37712;
+inline constexpr U32 activeListRva = activeMapRva + 8;
+inline constexpr U32 drivingRva = planck.dataRva + 37440;
 
 constexpr bool withinData(const Build& b, U32 rva, U32 size) noexcept {
     return rva >= b.dataRva && size <= b.dataSize && rva - b.dataRva <= b.dataSize - size;
@@ -37,5 +40,8 @@ constexpr bool withinData(const Build& b, U32 rva, U32 size) noexcept {
 static_assert(withinData(higgs, worldRva, sizeof(Address)));
 static_assert(withinData(higgs, pairsRva, sizeof(ArrayHeader)));
 static_assert(withinData(planck, verticesRva, sizeof(ArrayHeader)));
+static_assert(withinData(planck, activeMapRva, 64));
+static_assert(withinData(planck, activeListRva, sizeof(ListHeader)) && activeListRva % 8 == 0);
+static_assert(withinData(planck, drivingRva, sizeof(SharedOwner)) && drivingRva % 8 == 0);
 static_assert(worldRva % 8 == 0 && pairsRva % 8 == 0 && verticesRva % 8 == 0);
 } // namespace vr_exit

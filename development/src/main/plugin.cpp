@@ -55,7 +55,7 @@ void afterLoad(SKSEMessagingInterface::Message* message) noexcept {
 extern "C" __declspec(dllexport) bool SKSEPlugin_Query(
     const SKSEInterface* skse, PluginInfo* info) noexcept {
     if (!info) return false;
-    *info = {PluginInfo::kInfoVersion, "VRHavokExit", 1};
+    *info = {PluginInfo::kInfoVersion, "VRHavokExit", 2};
     return compatible(skse);
 }
 

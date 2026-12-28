@@ -14,6 +14,8 @@ STOCK = {
 }
 GUARD = "vrhavokexit.dll"
 HELPER = "vrhavokexit/vrhavokexitfinalizer.dll"
+V1_HELPER = "7ad77ad02b6ec2f677cfa1b0bd492f24e11400f3398dfa4ef2d6503e6b413085"
+UNAVAILABLE = 0xffffffff
 
 
 def require(ok, message):
@@ -29,12 +31,31 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def check_probe(probe, pid, armed, expected):
-    require(probe["version"] == 1 and probe["pid"] == pid, "probe is absent or belongs to a different process")
+def check_probe(probe, pid, armed, expected, version=2):
+    require(version in (1, 2) and probe["version"] == version and probe["pid"] == pid,
+            "probe is absent or belongs to a different build or process")
     require(probe["armed"] == armed and probe["invalid"] == 0 and probe["finished"] == 1,
             "wrong bindings, invalid object or no process detach")
     require(probe["changed"] & ~armed == 0 and probe["changed"] & expected == expected,
             "the requested shutdown paths were not all exercised")
+    if version == 2:
+        count, driving = probe["activeCount"], probe["drivingMask"]
+        if armed & 8:
+            require(type(count) is int and 0 <= count < UNAVAILABLE and bool(count) == bool(probe["changed"] & 8),
+                    "list size disagrees with the shutdown action")
+            require(driving == 0, "current ragdoll owner was not independently observed empty")
+        else:
+            require(count == driving == UNAVAILABLE, "unexpected PLANCK observation")
+
+
+def check_grab(placed, held, released):
+    reference = placed["reference"]["id"]
+    require(re.fullmatch(r"0x[0-9A-Fa-f]{8}", reference) and int(reference, 16) != 0 and
+            held["called"] is True and held["returnedType"] == "ObjectReference" and
+            held["returned"]["formId"].casefold() == reference.casefold(), "HIGGS did not hold the placed reference")
+    require(released["called"] is True and released["returnedType"] == "none" and released["returned"] is None,
+            "HIGGS still held an object at exit")
+    return reference
 
 
 def verify_close(state, result, receipt, termination):
@@ -75,9 +96,12 @@ def verify(runner, case, suite, expected, route="main-menu-v1"):
     termination = vr_exit(state)
     verify_close(state, result, receipt, termination)
     pid = termination["game"]["pid"]
-    probe = read(case / "probe.json")
     solo = suite == "higgs"
-    check_probe(probe, pid, 3 if solo else 7, expected)
+    if expected is None:
+        require(not (case / "probe.json").exists(), "cannot ignore an existing probe")
+        probe = None  # Ordinary user path. Do not claim a particular detach action.
+    else:
+        probe = read(case / "probe.json")
     steps = [json.loads(line) for line in (run / "steps.jsonl").read_text(encoding="utf-8").splitlines()
              if "skse-predispatch-vfs-verified" in line]
     dispatch, = [s for s in steps if s["kind"] == "skse-predispatch-vfs-verified"]
@@ -112,10 +136,20 @@ def verify(runner, case, suite, expected, route="main-menu-v1"):
         require(row["status"] == "verified" and row["sha256"] == sha == staged["sha256"] and
                 sha == STOCK.get(name, sha), "VFS or source mismatch: " + name)
         hashes[name] = sha[:12]
-    planned = len(read(run / "scenario.json")["steps"])
+        if name == HELPER and probe is not None:
+            version = 1 if sha == V1_HELPER else 2
+            check_probe(probe, pid, 3 if solo else (7 if version == 1 else 15), expected, version)
+    script = read(run / "scenario.json")["steps"]
+    require(script == read(case / "scenario.json")["steps"], "scenario differs from the one requested")
+    planned = len(script)
     require(planned > 0 and {p.name for p in run.glob("step-*.json")} ==
             {f"step-{i:03d}.json" for i in range(planned)}, "incomplete scenario")
     quit_record = state["gracefulGameExit"]
+    grabbed = None
+    if suite == "stock" and planned == 9:
+        require([script[i]["name"] for i in (3, 5, 8)] ==
+                ["Place one potion", "Read HIGGS hold potion", "Read empty HIGGS hand"], "unexpected grip control")
+        grabbed = check_grab(*(read(run / f"step-{i:03d}.json") for i in (3, 5, 8)))
     return dict(id=run.name, pid=pid, suite=suite, steps=planned, route=quit_record["command"],
                 quit=quit_record["status"], mainMenu=quit_record.get("mainMenuOpenedObserved"),
                 desktopQuit=quit_record.get("desktopQuit", {}).get("requestAttempted"),
@@ -125,7 +159,7 @@ def verify(runner, case, suite, expected, route="main-menu-v1"):
                 faults=result["outcomes"]["game"]["faultEvidence"], heartbeat=result["heartbeatHealth"]["healthy"],
                 saves=result["saveCustody"]["status"], restored=result["restored"], errors=result["restoreErrors"],
                 collectionComplete=result["collectionComplete"], closed=receipt["launchNoticeClosed"],
-                probe=probe, modules=hashes)
+                probe=probe, modules=hashes, grabbed=grabbed)
 
 
 if __name__ == "__main__":
@@ -133,7 +167,9 @@ if __name__ == "__main__":
     parser.add_argument("runner", type=Path)
     parser.add_argument("case", type=Path)
     parser.add_argument("--suite", choices=("higgs", "stock", "core", "full"), required=True)
-    parser.add_argument("--require-bits", type=int, choices=range(1, 8), required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--require-bits", type=int, choices=range(1, 16))
+    mode.add_argument("--no-probe", action="store_true", help="Only for a separate run without a probe mapping")
     parser.add_argument("--route", choices=("main-menu-v1", "console-qqq-grace-v1"), default="main-menu-v1")
     a = parser.parse_args()
     print(json.dumps(verify(a.runner, a.case, a.suite, a.require_bits, a.route), sort_keys=True))

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <string>
 #include <cwchar>
+#include <memory>
 #include <common/ITypes.h>
 #include <skse64/PluginAPI.h>
 #include <skse64_common/skse_version.h>
@@ -17,10 +18,13 @@ struct Fixture {
     Address world{0x87654320};
     ArrayHeader pairs{0xa000, 1, 4};
     ArrayHeader vertices{0xb000, 0, 32};
+    ListHeader list{0, 2};
+    Links sentinel{0x12340000, 0x56780000};
     Targets fields() noexcept { return {&world, &pairs, &vertices}; }
     bool unchanged() const {
         return world == 0x87654320 && pairs.data == 0xa000 && pairs.size == 1 && pairs.capacityAndFlags == 4 &&
-            vertices.data == 0xb000 && !vertices.size && vertices.capacityAndFlags == 32;
+            vertices.data == 0xb000 && !vertices.size && vertices.capacityAndFlags == 32 &&
+            list.count == 2 && sentinel.next == 0x12340000 && sentinel.prev == 0x56780000;
     }
 };
 
@@ -33,7 +37,10 @@ int child(const wchar_t* library, const wchar_t* mapping, bool unload) {
     CHECK(dll);
     const auto arm = std::bit_cast<Arm>(GetProcAddress(dll, armName));
     CHECK(arm);
-    const auto fields = data->fields();
+    auto fields = data->fields();
+    data->list.head = reinterpret_cast<Address>(&data->sentinel);
+    fields.ragdolls = &data->list;
+    fields.sentinel = &data->sentinel;
     const Targets blank{};
     CHECK(!arm(nullptr, sizeof(Targets)));
     CHECK(!arm(&blank, sizeof(Targets)));
@@ -77,9 +84,75 @@ int lifecycle(const wchar_t* self, const wchar_t* dll, bool unload) {
         CHECK(data->vertices.capacityAndFlags == (32 | dontDeallocate));
         CHECK(data->pairs.data == 0xa000 && data->pairs.size == 1);
         CHECK(data->vertices.data == 0xb000 && !data->vertices.size);
+        CHECK(data->list.count == 0 && data->list.head != 0);
+        CHECK(data->sentinel.next == data->list.head && data->sentinel.prev == data->list.head);
     }
     UnmapViewOfFile(data);
     CloseHandle(view);
+    return 0;
+}
+int activeListTests() {
+    Links head{};
+    const auto original = reinterpret_cast<Address>(&head);
+    head = {original, original};
+    ListHeader list{original, 0};
+    Targets fields{nullptr, nullptr, nullptr, &list, &head};
+    CHECK(activeListRva == 0xb3358 && drivingRva == 0xb3240);
+    CHECK(armed(fields) == Ragdolls);
+    CHECK(emptySentinel(&list) == &head && !emptySentinel(nullptr));
+    CHECK(!finish(fields, true).changed && head.next == original && head.prev == original);
+    head.next = 0xb000;
+    CHECK(!emptySentinel(&list));
+    list.count = 1;
+    CHECK(!emptySentinel(&list) && finish(fields, true).invalid == Ragdolls);
+    CHECK(list.count == 1 && head.next == 0xb000 && head.prev == original);
+    head.prev = 0xb000;
+    CHECK(!finish(fields, false).changed && list.count == 1 && head.next == 0xb000);
+    CHECK(finish(fields, true).changed == Ragdolls);
+    CHECK(!list.count && list.head == original && head.next == original && head.prev == original);
+    CHECK(!finish(fields, true).changed);
+    list.count = 2;
+    for (const Links bad : {Links{0, 0}, Links{0xb000, 0xb000}, Links{0xb003, 0xc000},
+                            Links{0xb000, 0xc001}, Links{original, 0xc000}, Links{0, 0x20000}}) {
+        head = bad;
+        const auto result = finish(fields, true);
+        CHECK(result.invalid == Ragdolls && !result.changed);
+        CHECK(head.next == bad.next && head.prev == bad.prev && list.count == 2);
+    }
+    head = {0xb000, 0xc000};
+    list.count = SIZE_MAX;
+    CHECK(finish(fields, true).invalid == Ragdolls && list.count == SIZE_MAX);
+    list = {0x8000, 2};
+    CHECK(finish(fields, true).invalid == Ragdolls && head.next == 0xb000 && list.count == 2);
+    fields.sentinel = nullptr;
+    CHECK(finish(fields, true).invalid == Ragdolls && !armed(fields));
+    list = {8, 0};
+    CHECK(!emptySentinel(&list));
+    fields.sentinel = reinterpret_cast<Links*>(list.head);
+    CHECK(!finish(fields, true).changed); // count zero never reads the heap
+    list = {original, 1};
+    fields.sentinel = &head;
+    CHECK(finish(fields, true).invalid == Ragdolls && head.prev == 0xc000);
+    list.count = 2;
+    const auto valid = finish(fields, true);
+    CHECK(!valid.invalid && valid.changed == Ragdolls && !list.count);
+    CHECK(head.next == original && head.prev == original);
+    CHECK(drivingMask(nullptr) == UINT32_MAX);
+    for (U32 mask = 0; mask < 4; ++mask) {
+        const SharedOwner owner{mask & 1u, mask & 2u};
+        CHECK(drivingMask(&owner) == mask);
+    }
+    // A current owner sharing the node's control block is kept alive. An
+    // unrelated current owner would still reach its own destruction path.
+    auto node = std::make_shared<int>(1);
+    auto current = node;
+    std::weak_ptr<int> observed = current;
+    current.reset();
+    CHECK(!observed.expired() && node.use_count() == 1);
+    current = std::make_shared<int>(2);
+    observed = current;
+    current.reset();
+    CHECK(observed.expired() && node.use_count() == 1);
     return 0;
 }
 } // namespace
@@ -87,6 +160,7 @@ int lifecycle(const wchar_t* self, const wchar_t* dll, bool unload) {
 int wmain(int argc, wchar_t** argv) {
     if (argc == 4) return child(argv[1], argv[2], !std::wcscmp(argv[3], L"unload"));
     CHECK(argc == 3);
+    CHECK(activeListTests() == 0);
     Fixture mock;
     const auto fields = mock.fields();
     CHECK(armed(fields) == 7);

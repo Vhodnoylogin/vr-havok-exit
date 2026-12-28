@@ -37,6 +37,23 @@ T* field(HMODULE module, U32 rva) noexcept {
     return suitablePage(module, p, sizeof(T), true) ? p : nullptr;
 }
 
+} // namespace
+
+// Capture the original empty sentinel before a world is loaded. Only trust
+// the exact map's own doubly linked empty ring on a writable private page.
+Links* emptySentinel(const ListHeader* list) noexcept {
+    if (!list || list->count || !list->head || (list->head & 7u)) return nullptr;
+    auto* const head = reinterpret_cast<Links*>(list->head);
+    MEMORY_BASIC_INFORMATION info{};
+    if (VirtualQuery(head, &info, sizeof(info)) != sizeof(info) || info.State != MEM_COMMIT ||
+        info.Type != MEM_PRIVATE || info.Protect != PAGE_READWRITE ||
+        info.RegionSize < sizeof(Links) ||
+        list->head - reinterpret_cast<Address>(info.BaseAddress) > info.RegionSize - sizeof(Links) ||
+        head->next != list->head || head->prev != list->head) return nullptr;
+    return head;
+}
+
+namespace {
 bool matchesImage(HMODULE module, const Build& b) noexcept {
     MODULEINFO info{};
     if (!GetModuleInformation(GetCurrentProcess(), module, &info, sizeof(info)) ||
@@ -95,6 +112,12 @@ Binding bindLoaded() noexcept {
         if (auto* vertices = field<ArrayHeader>(p, verticesRva)) {
             b.planckModule = p;
             b.targets.vertices = vertices;
+            b.targets.driving = field<SharedOwner>(p, drivingRva);
+            auto* list = field<ListHeader>(p, activeListRva);
+            if (auto* sentinel = emptySentinel(list)) {
+                b.targets.ragdolls = list;
+                b.targets.sentinel = sentinel;
+            }
         } else FreeLibrary(p);
     }
     return b;

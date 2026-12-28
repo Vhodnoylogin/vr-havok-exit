@@ -24,7 +24,7 @@ $preflight = & $exe --config $config config-check --scenario $scenario | Convert
 if ($LASTEXITCODE -ne 0 -or !$preflight.vrFileDriver.ready -or
     !$preflight.scenarioValid -or !$preflight.configurationValid) { throw 'Preflight rejected' }
 
-$mapping = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew('Local\VRHavokExit.Test.v1', 24)
+$mapping = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateNew('Local\VRHavokExit.Test.v2', 32)
 try {
     $view = $mapping.CreateViewAccessor()
     [IO.File]::WriteAllText("$case/start.utc", [DateTime]::UtcNow.ToString('o'))
@@ -37,6 +37,8 @@ try {
         changed = $view.ReadUInt32(12)
         invalid = $view.ReadUInt32(16)
         finished = $view.ReadUInt32(20)
+        activeCount = $view.ReadUInt32(24)
+        drivingMask = $view.ReadUInt32(28)
     }
     $probe | ConvertTo-Json -Compress | Set-Content -LiteralPath "$case/probe.json" -Encoding utf8
     $probe | ConvertTo-Json -Compress

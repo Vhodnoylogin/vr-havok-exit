@@ -16,7 +16,7 @@ def validate(payload):
     if set(payload) != {PRIMARY, SECONDARY, README}:
         raise ValueError("Unexpected archive contents")
     for name, exports in ((PRIMARY, (b"SKSEPlugin_Query", b"SKSEPlugin_Load")),
-                          (SECONDARY, (b"VRHavokExit_ArmV1",))):
+                          (SECONDARY, (b"VRHavokExit_ArmV2",))):
         raw = payload[name]
         if len(raw) < 256 or raw[:2] != b"MZ":
             raise ValueError("Missing Windows executable header")
