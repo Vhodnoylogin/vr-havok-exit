@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify_exit import UNAVAILABLE, check_grab, check_probe, verify_close
+from verify_exit import NEXUS, UNAVAILABLE, check_grab, check_probe, check_stock, verify_close
 
 
 class ExitEvidence(unittest.TestCase):
@@ -32,6 +32,25 @@ class ExitEvidence(unittest.TestCase):
         check_probe(legacy, 321, 7, 7, version=1)
         with self.assertRaises(ValueError):
             check_probe(legacy, 321, 15, 7)
+
+    def test_nexus_assets_and_first_run(self):
+        files = [dict(path=k, sha256=v, status="verified") for mod in NEXUS.values()
+                 for k, v in mod["files"].items()]
+        self.assertEqual(check_stock(files, False, True), dict(original=21, firstRunDisabled=False))
+        higgs = [f for f in files if f["path"] in NEXUS["HIGGS 1.10.10"]["files"]]
+        self.assertEqual(check_stock(higgs, True)["original"], 4)
+        ini, = [f for f in files if f["path"] == "SKSE/Plugins/vrik.ini"]
+        ini["sha256"] = NEXUS["VRIK 0.8.9"]["calibratedIniSha256"]
+        self.assertEqual(check_stock(files, False), dict(original=20, firstRunDisabled=True))
+        with self.assertRaises(ValueError):
+            check_stock(files, False, True)
+        for item in files:
+            with self.subTest(file=item["path"]), self.assertRaises(ValueError):
+                check_stock([dict(f, sha256="0" * 64) if f is item else f for f in files], False)
+        with self.assertRaises(ValueError):
+            check_stock(files + [files[0]], False)
+        with self.assertRaises(ValueError):
+            check_stock(files[1:], False)
 
     def test_idle_map(self):
         idle = dict(self.probe, changed=7, activeCount=0)

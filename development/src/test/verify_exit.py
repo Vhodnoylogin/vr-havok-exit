@@ -7,11 +7,9 @@ from pathlib import Path
 import re
 import sys
 
-STOCK = {
-    "higgs_vr.dll": "82105ee512767be621eadf73db038adf108c6cb3edb736838c60b78ffbc6a527",
-    "activeragdoll.dll": "df207db9e469b0db71a73e4caef70808d80b6056e074652f014bd1404d6854d2",
-    "vrik.dll": "37180b446a5b54b2a9e11d0153c7ae761b79125d83c98e962dfd047e5ecd7f16",
-}
+NEXUS = json.loads(Path(__file__).with_name("nexus.json").read_bytes())
+STOCK = {Path(path).name.casefold(): sha for mod in NEXUS.values()
+         for path, sha in mod["files"].items() if path.casefold().endswith(".dll")}
 GUARD = "vrhavokexit.dll"
 HELPER = "vrhavokexit/vrhavokexitfinalizer.dll"
 V1_HELPER = "7ad77ad02b6ec2f677cfa1b0bd492f24e11400f3398dfa4ef2d6503e6b413085"
@@ -29,6 +27,22 @@ def read(path):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def check_stock(files, solo, first_run=False):
+    """Check runtime winners against original archive contents, including scripts and meshes."""
+    require(not (solo and first_run), "there is no VRIK INI in a HIGGS-only run")
+    expected = NEXUS["HIGGS 1.10.10"]["files"] if solo else {
+        path: sha for mod in NEXUS.values() for path, sha in mod["files"].items()}
+    require(len(expected) == (4 if solo else 21), "incomplete stock inventory")
+    calibrated = False
+    for name, sha in expected.items():
+        row, = [item for item in files if item["path"].casefold() == name.casefold()]
+        if name == "SKSE/Plugins/vrik.ini" and not first_run and row["sha256"] != sha:
+            sha = NEXUS["VRIK 0.8.9"]["calibratedIniSha256"]
+            calibrated = True
+        require(row["status"] == "verified" and row["sha256"] == sha, "unexpected Nexus file: " + name)
+    return dict(original=len(expected) - int(calibrated), firstRunDisabled=calibrated)
 
 
 def check_probe(probe, pid, armed, expected, version=2):
@@ -76,7 +90,7 @@ def verify_close(state, result, receipt, termination):
             result["collectionErrors"] == [] and state["done"] is True, "cleanup not verified")
 
 
-def verify(runner, case, suite, expected, route="main-menu-v1"):
+def verify(runner, case, suite, expected, route="main-menu-v1", first_run=False):
     # Use the same local runner and its OS process checks. A menu click by itself proves nothing.
     sys.path.insert(0, str(runner.resolve(strict=True)))
     from skyrim_autotest.game_shutdown import vr_exit
@@ -106,6 +120,7 @@ def verify(runner, case, suite, expected, route="main-menu-v1"):
              if "skse-predispatch-vfs-verified" in line]
     dispatch, = [s for s in steps if s["kind"] == "skse-predispatch-vfs-verified"]
     files = dispatch["observation"]["files"]
+    stock = check_stock(files, solo, first_run)
     evidence = run / "evidence"
     index = (evidence / "manifest.json").read_bytes()
     checkpoint = state["finalCollectionCheckpoint"]
@@ -159,7 +174,7 @@ def verify(runner, case, suite, expected, route="main-menu-v1"):
                 faults=result["outcomes"]["game"]["faultEvidence"], heartbeat=result["heartbeatHealth"]["healthy"],
                 saves=result["saveCustody"]["status"], restored=result["restored"], errors=result["restoreErrors"],
                 collectionComplete=result["collectionComplete"], closed=receipt["launchNoticeClosed"],
-                probe=probe, modules=hashes, grabbed=grabbed)
+                probe=probe, modules=hashes, grabbed=grabbed, stock=stock)
 
 
 if __name__ == "__main__":
@@ -171,5 +186,6 @@ if __name__ == "__main__":
     mode.add_argument("--require-bits", type=int, choices=range(1, 16))
     mode.add_argument("--no-probe", action="store_true", help="Only for a separate run without a probe mapping")
     parser.add_argument("--route", choices=("main-menu-v1", "console-qqq-grace-v1"), default="main-menu-v1")
+    parser.add_argument("--first-run", action="store_true", help="Require the unmodified VRIK first-launch INI")
     a = parser.parse_args()
-    print(json.dumps(verify(a.runner, a.case, a.suite, a.require_bits, a.route), sort_keys=True))
+    print(json.dumps(verify(a.runner, a.case, a.suite, a.require_bits, a.route, a.first_run), sort_keys=True))

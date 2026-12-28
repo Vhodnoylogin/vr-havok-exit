@@ -1,0 +1,39 @@
+{
+  "VRIK 0.8.9": {
+    "archiveSha256": "e02021df4a48a8e56342e60a21c01e17ffad2e6b328f05da068d8528bfbabfcb",
+    "files": {
+      "meshes/vrik/sphere.nif": "95ebaaeefa83651a4a7135c0f601f4d34242d0786ced3f0c7ee3ab08d605a790",
+      "meshes/vrik/sphereHover.nif": "547355099f27e384093809a44f0a019f9c4eae8374f9baef870e9983a8a88ab2",
+      "meshes/vrik/torchoff.nif": "1d2b0456a08a698cd2830d568964c1fa64ee405d32bcb04510d113cdeeeb9516",
+      "Scripts/VRIK.pex": "8a06e9a80f297f114f0c093fa4ddef5768926b29b6b44fada4483d792b660c73",
+      "Scripts/VRIKTactsuitVR_PluginScript.pex": "6035e7c09ff4e6729cbbcf0eba241d8cec16be00ae3f8ec7e4ebe4765b5e387f",
+      "Scripts/_vrik_mgef_calibrate.pex": "379acef6a21e4d79a5b2a297eab06c3dde8e30ee4adf0feefc7bd254adaedd93",
+      "Scripts/_vrik_qust_mcm.pex": "fdc0d4440ab48531fb4437bb00f5e8126c79609bbd9fece505a94f4e2976dbed",
+      "Scripts/_vrik_qust_system.pex": "42993dfc6a579c4f64414e46966b48805db7ef3acdabc2dd36a10b7d08628aaf",
+      "SKSE/Plugins/vrik.ini": "dd6e1aac56a9b2db70c8b6f063ec99aa1443ea051817aecb60cbf42c61389314",
+      "SKSE/Plugins/vrikgestures.ini": "aaa3468ad15a748bd84fb270e2fa70b649d316614eea5c7d7b3337b9123859f2",
+      "SKSE/Plugins/vrikslots.ini": "ef4075f71e713badc6cc67518781f5ed8ed1c9b552311abb7aec29026c2fc075",
+      "textures/vrik/sphere.dds": "d4a2e5f9a56f4e759e7a88686ae7d224aab1184a632b3a6b0827bf33ea61ee94",
+      "vrik.esp": "d4016c46912d44b95c3a2857033b00c893d9e2b1476fc347b03080abe70ba4d7",
+      "SKSE/Plugins/VRIK.dll": "37180b446a5b54b2a9e11d0153c7ae761b79125d83c98e962dfd047e5ecd7f16"
+    },
+    "calibratedIniSha256": "602336a3083e0768bc4d91a7f69a1cfecde5d3f7bcf17648be4d54b94a9112e9"
+  },
+  "HIGGS 1.10.10": {
+    "archiveSha256": "7e2059547d021a3ba12e1441e18310dfce7d18cb54f922c87569b4d61b4581a4",
+    "files": {
+      "Scripts/HiggsVR.pex": "c9b4d07f7181c32e0a432873d3d990a4223218a9fa9ecb4a5305e9d1fe7a78fe",
+      "SKSE/Plugins/higgs_vr.dll": "82105ee512767be621eadf73db038adf108c6cb3edb736838c60b78ffbc6a527",
+      "SKSE/Plugins/higgs_vr.ini": "955cd5d3685f17795e6e002d2888fe66af152aeae0cf0e9b101aec5dd242fdcb",
+      "higgs_vr.esp": "fd4b3f9d65a762c446f1d3f6491970a117c75dbbd747538f4f6040fe7c25a144"
+    }
+  },
+  "PLANCK 0.8.3": {
+    "archiveSha256": "8c5d7ed64c1f24f93325280792a06a9d7e0628d2691eed7f2cf8a0d5ba3a70bc",
+    "files": {
+      "Scripts/planck.pex": "4873ef90e94820d1a1686282f22324d94c234a132cad9ea6090386a18ea4cbce",
+      "SKSE/Plugins/activeragdoll.dll": "df207db9e469b0db71a73e4caef70808d80b6056e074652f014bd1404d6854d2",
+      "SKSE/Plugins/activeragdoll.ini": "66d3c202da70ff6808e6926df60277b0ed4421c9e6f2ebbb8200969dc3122bce"
+    }
+  }
+}
